@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "NexAttend",
+    "slug": "nexattend",
+    "scheme": "nexattend",
+    "android": {
+      "package": "com.anonymous.nexattend"
+    }
+  }
+}
