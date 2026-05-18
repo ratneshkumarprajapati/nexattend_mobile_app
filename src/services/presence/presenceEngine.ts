@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import {appConfig} from '@/application/config';
 import {
@@ -10,11 +11,14 @@ import {
 } from '@/features/presence/presenceSlice';
 import {deviceIdentityService} from '@/services/device/deviceIdentity';
 import {nexAttendApi} from '@/services/api/nexAttendApi';
+import {phoneLogger} from '@/services/debug/phoneLogger';
 import {wifiService} from '@/services/wifi/wifiService';
-import {deviceProofService} from '@/services/security/deviceProof';
 import {store} from '@/store/store';
-import {PresencePayload, WifiSnapshot} from '@/types/api';
-import {createNonce} from '@/utils/nonce';
+import {
+  MobileDeviceEventPayload,
+  MobileDeviceEventType,
+  WifiSnapshot,
+} from '@/types/api';
 import {elapsed, nowIso} from '@/utils/time';
 
 const PRESENCE_CACHE_KEY = 'nexattend.presence.cache';
@@ -35,39 +39,77 @@ const writeCache = async (cache: PresenceCache): Promise<void> => {
   await AsyncStorage.setItem(PRESENCE_CACHE_KEY, JSON.stringify(cache));
 };
 
-const buildPayload = async (snapshot: WifiSnapshot): Promise<PresencePayload | null> => {
+const getBatteryLevel = async (): Promise<number | undefined> => {
+  const level = await DeviceInfo.getBatteryLevel().catch(() => undefined);
+  return typeof level === 'number' ? Math.round(level * 100) : undefined;
+};
+
+const canSendMobilePresence = (snapshot: WifiSnapshot): boolean => {
+  const campusConnected = wifiService.isCampusWifi(snapshot);
+  const wifiConnectedWithoutSsid =
+    appConfig.allowUnknownSsidWifiPresence &&
+    snapshot.isConnected &&
+    snapshot.networkType === 'wifi' &&
+    !snapshot.ssid;
+
+  if (wifiConnectedWithoutSsid) {
+    phoneLogger.warn('SSID unavailable; using connected WiFi as mobile presence signal', {
+      ipAddress: snapshot.ipAddress,
+      networkType: snapshot.networkType,
+      campusWifiSsid: appConfig.campusWifiSsid,
+    });
+  }
+
+  return campusConnected || wifiConnectedWithoutSsid;
+};
+
+const buildMobileDeviceEventPayload = async (
+  event: MobileDeviceEventType,
+  snapshot: WifiSnapshot,
+): Promise<MobileDeviceEventPayload | null> => {
   const session = store.getState().auth.session;
-  if (!session) {
+  const phoneNo = session?.student.phoneNo?.trim();
+  if (!session || !phoneNo) {
+    phoneLogger.warn('Mobile event skipped: missing session or phone number', {
+      event,
+      hasSession: Boolean(session),
+      hasPhoneNo: Boolean(phoneNo),
+    });
     return null;
   }
 
-  const deviceId = await deviceIdentityService.getStableDeviceId();
-  const timestamp = nowIso();
-  const nonce = createNonce();
-  const proofSeedHash = await deviceIdentityService.getProofSeedHash();
+  const [deviceId, deviceName, batteryLevel] = await Promise.all([
+    deviceIdentityService.getStableDeviceId(),
+    deviceIdentityService.getDeviceName(),
+    getBatteryLevel(),
+  ]);
 
-  const proof = await deviceProofService.createPresenceProof({
-    proofSeedHash,
-    nonce,
-    timestamp,
+  const payload = {
+    event,
+    emailId: session.student.email,
+    phoneNo,
     deviceId,
+    deviceName,
+    ip: snapshot.ipAddress,
+    platform: Platform.OS,
+    appVersion: DeviceInfo.getVersion(),
+    batteryLevel,
+    networkType: snapshot.networkType ?? (snapshot.ssid ? 'wifi' : undefined),
+    occurredAt: nowIso(),
+  };
+
+  phoneLogger.info('Mobile event payload ready', {
+    event: payload.event,
+    emailId: payload.emailId,
+    phoneNo: payload.phoneNo,
+    deviceId: payload.deviceId,
+    deviceName: payload.deviceName,
+    ip: payload.ip,
+    networkType: payload.networkType,
+    url: appConfig.mobileDeviceEventsUrl,
   });
 
-  return {
-    studentId: session.student.id,
-    deviceId,
-    timestamp,
-    source: 'mobile-app',
-    nonce,
-    proof,
-    wifi: {
-      ssid: snapshot.ssid,
-      ipAddress: snapshot.ipAddress,
-    },
-    app: {
-      version: DeviceInfo.getVersion(),
-    },
-  };
+  return payload;
 };
 
 export const presenceEngine = {
@@ -77,13 +119,23 @@ export const presenceEngine = {
 
     const session = store.getState().auth.session;
     if (!session) {
+      phoneLogger.warn('Presence evaluation skipped: no auth session');
       return;
     }
 
-    const campusConnected = wifiService.isCampusWifi(wifi);
+    const canSendEvents = canSendMobilePresence(wifi);
     const cache = (await readCache()) ?? {status: 'disconnected'};
+    phoneLogger.info('Presence evaluation', {
+      ssid: wifi.ssid,
+      ipAddress: wifi.ipAddress,
+      networkType: wifi.networkType,
+      isConnected: wifi.isConnected,
+      campusConnected: wifiService.isCampusWifi(wifi),
+      canSendEvents,
+      cachedStatus: cache.status,
+    });
 
-    if (campusConnected) {
+    if (canSendEvents) {
       await this.sendConnectIfNeeded(wifi, cache);
       await this.sendHeartbeatIfDue(wifi, cache);
       return;
@@ -98,24 +150,40 @@ export const presenceEngine = {
       elapsed(cache.lastConnectAt) > appConfig.connectDebounceMs;
 
     if (!shouldSend) {
+      phoneLogger.info('Detected event skipped: debounce/cache still active', {
+        cachedStatus: cache.status,
+        lastConnectAt: cache.lastConnectAt,
+      });
       return;
     }
 
-    const payload = await buildPayload(snapshot);
+    const payload = await buildMobileDeviceEventPayload('detected', snapshot);
     if (!payload) {
       return;
     }
 
     try {
-      await store.dispatch(nexAttendApi.endpoints.presenceConnect.initiate(payload)).unwrap();
+      phoneLogger.info('Sending detected event to mobile adapter', {
+        url: appConfig.mobileDeviceEventsUrl,
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
+      await store.dispatch(nexAttendApi.endpoints.mobileDeviceEvent.initiate(payload)).unwrap();
+      phoneLogger.info('Detected event sent successfully', {
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
       const at = Date.now();
-      store.dispatch(presenceConnected({at, nonce: payload.nonce}));
+      store.dispatch(presenceConnected({at, nonce: payload.occurredAt}));
       await writeCache({
         ...cache,
         status: 'connected',
         lastConnectAt: at,
       });
     } catch (error) {
+      phoneLogger.error('Detected event send failed', error);
       store.dispatch(presenceFailed(String(error)));
     }
   },
@@ -126,50 +194,80 @@ export const presenceEngine = {
       elapsed(cache.lastDisconnectAt) > appConfig.disconnectDebounceMs;
 
     if (!shouldSend) {
+      phoneLogger.info('Disconnected event skipped: cache already disconnected', {
+        cachedStatus: cache.status,
+        lastDisconnectAt: cache.lastDisconnectAt,
+      });
       return;
     }
 
-    const payload = await buildPayload(snapshot);
+    const payload = await buildMobileDeviceEventPayload('disconnected', snapshot);
     if (!payload) {
       return;
     }
 
     try {
-      await store
-        .dispatch(nexAttendApi.endpoints.presenceDisconnect.initiate(payload))
-        .unwrap();
+      phoneLogger.info('Sending disconnected event to mobile adapter', {
+        url: appConfig.mobileDeviceEventsUrl,
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
+      await store.dispatch(nexAttendApi.endpoints.mobileDeviceEvent.initiate(payload)).unwrap();
+      phoneLogger.info('Disconnected event sent successfully', {
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
       const at = Date.now();
-      store.dispatch(presenceDisconnected({at, nonce: payload.nonce}));
+      store.dispatch(presenceDisconnected({at, nonce: payload.occurredAt}));
       await writeCache({
         ...cache,
         status: 'disconnected',
         lastDisconnectAt: at,
       });
     } catch (error) {
+      phoneLogger.error('Disconnected event send failed', error);
       store.dispatch(presenceFailed(String(error)));
     }
   },
 
   async sendHeartbeatIfDue(snapshot: WifiSnapshot, cache: PresenceCache): Promise<void> {
     if (elapsed(cache.lastHeartbeatAt) < appConfig.heartbeatIntervalMs) {
+      phoneLogger.info('Heartbeat event skipped: interval not due', {
+        lastHeartbeatAt: cache.lastHeartbeatAt,
+        heartbeatIntervalMs: appConfig.heartbeatIntervalMs,
+      });
       return;
     }
 
-    const payload = await buildPayload(snapshot);
+    const payload = await buildMobileDeviceEventPayload('heartbeat', snapshot);
     if (!payload) {
       return;
     }
 
     try {
-      await store.dispatch(nexAttendApi.endpoints.heartbeat.initiate(payload)).unwrap();
+      phoneLogger.info('Sending heartbeat event to mobile adapter', {
+        url: appConfig.mobileDeviceEventsUrl,
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
+      await store.dispatch(nexAttendApi.endpoints.mobileDeviceEvent.initiate(payload)).unwrap();
+      phoneLogger.info('Heartbeat event sent successfully', {
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
       const at = Date.now();
-      store.dispatch(heartbeatSent({at, nonce: payload.nonce}));
+      store.dispatch(heartbeatSent({at, nonce: payload.occurredAt}));
       await writeCache({
         ...cache,
         status: 'connected',
         lastHeartbeatAt: at,
       });
     } catch (error) {
+      phoneLogger.error('Heartbeat event send failed', error);
       store.dispatch(presenceFailed(String(error)));
     }
   },

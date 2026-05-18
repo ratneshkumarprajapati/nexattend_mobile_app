@@ -1,8 +1,39 @@
+import {NativeModules, Platform} from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import {secureStorage} from '@/services/auth/secureStorage';
 import {deviceProofService} from '@/services/security/deviceProof';
-import {wifiService} from '@/services/wifi/wifiService';
-import {DeviceMetadata} from '@/types/api';
+import {DeviceRegisterRequest} from '@/types/api';
+
+interface NativeDeviceRegistrationInfo {
+  deviceName?: string;
+  macAddress?: string;
+}
+
+interface NativeDeviceIdentityModule {
+  getDeviceRegistrationInfo: () => Promise<NativeDeviceRegistrationInfo>;
+}
+
+const nativeDeviceIdentity = NativeModules.NativeDeviceIdentity as
+  | NativeDeviceIdentityModule
+  | undefined;
+
+export const normalizeMacAddress = (value: string): string => {
+  const compact = value.replace(/[^a-fA-F0-9]/g, '').toUpperCase();
+  return compact
+    .slice(0, 12)
+    .replace(/(.{2})(?=.)/g, '$1:')
+    .slice(0, 17);
+};
+
+export const isValidMacAddress = (value: string): boolean => {
+  const normalizedValue = normalizeMacAddress(value);
+  return (
+    /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(normalizedValue) &&
+    normalizedValue !== '00:00:00:00:00:00' &&
+    normalizedValue !== '02:00:00:00:00:00' &&
+    normalizedValue !== 'FF:FF:FF:FF:FF:FF'
+  );
+};
 
 export const deviceIdentityService = {
   async getStableDeviceId(): Promise<string> {
@@ -17,43 +48,36 @@ export const deviceIdentityService = {
     return deviceProofService.createProofSeed(deviceId);
   },
 
-  async collectMetadata(): Promise<DeviceMetadata> {
-    const [deviceId, deviceName, macAddress, ipAddress, ssid, manufacturer] =
-      await Promise.all([
-        this.getStableDeviceId(),
-        DeviceInfo.getDeviceName().catch(() => 'Unknown Device'),
-        DeviceInfo.getMacAddress().catch(() => undefined),
-        DeviceInfo.getIpAddress().catch(() => undefined),
-        wifiService.getCurrentSsid().catch(() => null),
-        DeviceInfo.getManufacturer().catch(() => undefined),
-      ]);
+  async getDeviceName(): Promise<string> {
+    const nativeInfo =
+      Platform.OS === 'android' && nativeDeviceIdentity
+        ? await nativeDeviceIdentity.getDeviceRegistrationInfo().catch(() => undefined)
+        : undefined;
 
-    const proofSeedHash = await deviceProofService.createProofSeed(deviceId);
-    const fingerprintBase = [
-      deviceId,
-      DeviceInfo.getBrand(),
-      DeviceInfo.getModel(),
-      DeviceInfo.getSystemName(),
-      DeviceInfo.getSystemVersion(),
-      DeviceInfo.getBundleId(),
-    ].join('|');
+    const [host, deviceName] = await Promise.all([
+      DeviceInfo.getHost().catch(() => undefined),
+      DeviceInfo.getDeviceName().catch(() => undefined),
+    ]);
+
+    return nativeInfo?.deviceName || host || deviceName || 'Unknown Device';
+  },
+
+  async collectDeviceRegistration(): Promise<DeviceRegisterRequest> {
+    const nativeInfo =
+      Platform.OS === 'android' && nativeDeviceIdentity
+        ? await nativeDeviceIdentity.getDeviceRegistrationInfo().catch(() => undefined)
+        : undefined;
+
+    const [host, deviceName, macAddress] = await Promise.all([
+      DeviceInfo.getHost().catch(() => undefined),
+      DeviceInfo.getDeviceName().catch(() => undefined),
+      DeviceInfo.getMacAddress().catch(() => ''),
+    ]);
 
     return {
-      deviceId,
-      deviceName,
-      hostname: await DeviceInfo.getHost().catch(() => undefined),
-      osName: DeviceInfo.getSystemName(),
-      osVersion: DeviceInfo.getSystemVersion(),
-      appVersion: DeviceInfo.getVersion(),
-      buildNumber: DeviceInfo.getBuildNumber(),
-      brand: DeviceInfo.getBrand(),
-      model: DeviceInfo.getModel(),
-      manufacturer,
-      macAddress,
-      ipAddress,
-      wifiSsid: ssid ?? undefined,
-      fingerprint: await deviceProofService.hash(fingerprintBase),
-      proofSeedHash,
+      deviceName: nativeInfo?.deviceName || host || deviceName || 'Unknown Device',
+      phoneNo: '',
+      macAddress: normalizeMacAddress(nativeInfo?.macAddress || macAddress),
     };
   },
 };

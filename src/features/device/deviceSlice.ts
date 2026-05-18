@@ -1,11 +1,10 @@
 import {createAsyncThunk, createSlice} from '@reduxjs/toolkit';
-import {DeviceMetadata, RegisteredDevice} from '@/types/api';
-import {deviceIdentityService} from '@/services/device/deviceIdentity';
+import {DeviceRegisterRequest, RegisteredDevice} from '@/types/api';
 import {nexAttendApi} from '@/services/api/nexAttendApi';
 import type {RootState} from '@/store/store';
 
 interface DeviceState {
-  metadata: DeviceMetadata | null;
+  metadata: DeviceRegisterRequest | null;
   registeredDevice: RegisteredDevice | null;
   loading: boolean;
   error?: string;
@@ -19,12 +18,11 @@ const initialState: DeviceState = {
 
 export const registerCurrentDevice = createAsyncThunk<
   RegisteredDevice,
-  void,
+  DeviceRegisterRequest,
   {state: RootState}
->('device/registerCurrent', async (_, {dispatch}) => {
-  const metadata = await deviceIdentityService.collectMetadata();
+>('device/registerCurrent', async (metadata, {dispatch}) => {
   const registered = await dispatch(
-    nexAttendApi.endpoints.registerDevice.initiate(metadata),
+    nexAttendApi.endpoints.registerDevice.initiate({device: metadata}),
   ).unwrap();
   return registered;
 });

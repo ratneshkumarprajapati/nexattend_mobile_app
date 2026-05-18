@@ -6,6 +6,7 @@ import {
   Text,
   ViewStyle,
 } from 'react-native';
+import {activeTheme} from '@/application/theme';
 
 interface Props {
   label: string;
@@ -33,7 +34,7 @@ export function PrimaryButton({
         (disabled || loading) && styles.disabled,
         style,
       ]}>
-      {loading ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.label}>{label}</Text>}
+      {loading ? <ActivityIndicator color={activeTheme.text} /> : <Text style={styles.label}>{label}</Text>}
     </Pressable>
   );
 }
@@ -42,7 +43,7 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 48,
     borderRadius: 8,
-    backgroundColor: '#2563eb',
+    backgroundColor: activeTheme.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
@@ -51,10 +52,10 @@ const styles = StyleSheet.create({
     opacity: 0.86,
   },
   disabled: {
-    backgroundColor: '#94a3b8',
+    backgroundColor: '#334155',
   },
   label: {
-    color: '#ffffff',
+    color: activeTheme.text,
     fontSize: 16,
     fontWeight: '700',
   },

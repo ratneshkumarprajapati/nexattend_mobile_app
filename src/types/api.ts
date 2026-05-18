@@ -1,10 +1,12 @@
 export type ISODateString = string;
 
 export interface Student {
-  id: number;
+  id: string;
   name: string;
   email: string;
   enrollmentNo?: string;
+  role?: string;
+  phoneNo?: string;
 }
 
 export interface AuthTokens {
@@ -23,44 +25,64 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface DeviceMetadata {
-  deviceId: string;
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  role: 'STUDENT';
+  firstName: string;
+  lastName: string;
+  phoneNo: string;
+}
+
+export interface DeviceRegisterRequest {
   deviceName: string;
-  hostname?: string;
-  osName: string;
-  osVersion: string;
-  appVersion: string;
-  buildNumber: string;
-  brand?: string;
-  model?: string;
-  manufacturer?: string;
+  phoneNo: string;
   macAddress?: string;
-  ipAddress?: string;
-  wifiSsid?: string;
-  fingerprint: string;
-  proofSeedHash: string;
 }
 
 export interface RegisteredDevice {
-  id: string;
-  studentId: number;
-  deviceId: string;
-  trusted: boolean;
-  registeredAt: ISODateString;
+  id?: string;
+  userId?: string;
+  studentId?: string;
+  deviceName?: string;
+  macAddress?: string;
+  hashedMac?: string;
+  trusted?: boolean;
+  registeredAt?: ISODateString;
 }
 
 export interface WifiSnapshot {
   ssid: string | null;
   bssid?: string | null;
   ipAddress?: string | null;
+  networkType?: string | null;
   isConnected: boolean;
   isInternetReachable?: boolean | null;
 }
 
 export type PresenceEventType = 'connect' | 'disconnect' | 'heartbeat';
 
+export type MobileDeviceEventType = 'detected' | 'disconnected' | 'heartbeat';
+
+export interface MobileDeviceEventPayload {
+  event: MobileDeviceEventType;
+  emailId: string;
+  phoneNo: string;
+  deviceId: string;
+  deviceName: string;
+  ip?: string | null;
+  platform: string;
+  appVersion: string;
+  batteryLevel?: number;
+  networkType?: string | null;
+  latitude?: number;
+  longitude?: number;
+  accuracyMeters?: number;
+  occurredAt: ISODateString;
+}
+
 export interface PresencePayload {
-  studentId: number;
+  studentId: string;
   deviceId: string;
   timestamp: ISODateString;
   source: 'mobile-app';

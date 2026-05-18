@@ -1,5 +1,5 @@
 module.exports = {
-  presets: ['module:@react-native/babel-preset'],
+  presets: ['expo/internal/babel-preset'],
   plugins: [
     [
       'module-resolver',

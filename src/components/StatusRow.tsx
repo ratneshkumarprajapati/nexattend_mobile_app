@@ -1,5 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import {activeTheme} from '@/application/theme';
 
 interface Props {
   label: string;
@@ -24,26 +25,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#d7dce2',
+    borderBottomColor: activeTheme.border,
   },
   label: {
-    color: '#475569',
+    color: activeTheme.mutedText,
     fontSize: 14,
   },
   value: {
     flexShrink: 1,
-    color: '#0f172a',
+    color: activeTheme.text,
     fontSize: 14,
     fontWeight: '700',
     textAlign: 'right',
   },
   neutral: {
-    color: '#0f172a',
+    color: activeTheme.text,
   },
   good: {
-    color: '#15803d',
+    color: activeTheme.success,
   },
   warning: {
-    color: '#b45309',
+    color: '#fbbf24',
   },
 });

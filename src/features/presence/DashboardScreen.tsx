@@ -1,10 +1,11 @@
 import React, {useEffect, useState} from 'react';
 import {RefreshControl, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {activeTheme} from '@/application/theme';
 import {PrimaryButton} from '@/components/PrimaryButton';
+import {NexAttendLogo} from '@/components/NexAttendLogo';
 import {StatusRow} from '@/components/StatusRow';
 import {signOut} from '@/features/auth/authSlice';
-import {registerCurrentDevice} from '@/features/device/deviceSlice';
 import {usePresenceMonitoring} from '@/hooks/usePresenceMonitoring';
 import {presenceEngine} from '@/services/presence/presenceEngine';
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
@@ -15,12 +16,13 @@ export function DashboardScreen(): React.JSX.Element {
   const device = useAppSelector(state => state.device);
   const presence = useAppSelector(state => state.presence);
   const [refreshing, setRefreshing] = useState(false);
-  const monitoring = usePresenceMonitoring();
+  const {start, starting, stop} = usePresenceMonitoring();
 
   useEffect(() => {
-    dispatch(registerCurrentDevice());
-    presenceEngine.evaluate();
-  }, [dispatch]);
+    start().catch(error => {
+      console.warn('[Presence] auto-start failed', error);
+    });
+  }, [start]);
 
   const refresh = async (): Promise<void> => {
     setRefreshing(true);
@@ -35,6 +37,7 @@ export function DashboardScreen(): React.JSX.Element {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <View style={styles.header}>
           <View>
+            <NexAttendLogo compact />
             <Text style={styles.title}>Presence</Text>
             <Text style={styles.student}>{auth?.student.name ?? 'Student'}</Text>
           </View>
@@ -66,7 +69,7 @@ export function DashboardScreen(): React.JSX.Element {
             value={device.registeredDevice?.trusted ? 'Trusted' : device.loading ? 'Registering' : 'Pending'}
             tone={device.registeredDevice?.trusted ? 'good' : 'warning'}
           />
-          <StatusRow label="Device ID" value={device.registeredDevice?.deviceId ?? 'Not registered'} />
+          <StatusRow label="Device" value={device.registeredDevice?.deviceName ?? 'Registered after signup'} />
         </View>
 
         {presence.error ? <Text style={styles.error}>{presence.error}</Text> : null}
@@ -74,12 +77,12 @@ export function DashboardScreen(): React.JSX.Element {
         <View style={styles.actions}>
           <PrimaryButton
             label="Start monitoring"
-            loading={monitoring.starting}
-            onPress={monitoring.start}
+            loading={starting}
+            onPress={start}
           />
           <PrimaryButton
             label="Stop"
-            onPress={monitoring.stop}
+            onPress={stop}
             style={styles.secondaryButton}
           />
           <PrimaryButton
@@ -98,7 +101,7 @@ export function DashboardScreen(): React.JSX.Element {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f7f7f4',
+    backgroundColor: activeTheme.background,
   },
   screen: {
     gap: 22,
@@ -112,18 +115,19 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   title: {
-    color: '#0f172a',
+    marginTop: 18,
+    color: activeTheme.text,
     fontSize: 30,
     fontWeight: '800',
   },
   student: {
-    color: '#475569',
+    color: activeTheme.mutedText,
     fontSize: 15,
   },
   badge: {
     borderRadius: 8,
-    backgroundColor: '#e0f2fe',
-    color: '#075985',
+    backgroundColor: activeTheme.primarySoft,
+    color: activeTheme.text,
     overflow: 'hidden',
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -133,9 +137,14 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: activeTheme.border,
+    backgroundColor: activeTheme.panel,
+    padding: 16,
   },
   sectionTitle: {
-    color: '#0f172a',
+    color: activeTheme.text,
     fontSize: 18,
     fontWeight: '800',
   },
@@ -146,10 +155,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f766e',
   },
   logoutButton: {
-    backgroundColor: '#334155',
+    backgroundColor: activeTheme.panelMuted,
   },
   error: {
-    color: '#b91c1c',
+    color: activeTheme.danger,
     fontSize: 13,
   },
 });

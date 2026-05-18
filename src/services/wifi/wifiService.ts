@@ -29,6 +29,7 @@ export const wifiService = {
         netInfo.details && 'bssid' in netInfo.details
           ? stringDetail(netInfo.details.bssid)
           : null,
+      networkType: netInfo.type,
       isConnected: Boolean(netInfo.isConnected),
       isInternetReachable: netInfo.isInternetReachable,
     };
@@ -51,6 +52,7 @@ export const wifiService = {
           state.details && 'bssid' in state.details
             ? stringDetail(state.details.bssid)
             : null,
+        networkType: state.type,
         isConnected: Boolean(state.isConnected),
         isInternetReachable: state.isInternetReachable,
       });

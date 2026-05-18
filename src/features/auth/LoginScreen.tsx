@@ -5,14 +5,32 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  Pressable,
   View,
 } from 'react-native';
+import {NexAttendLogo} from '@/components/NexAttendLogo';
 import {PrimaryButton} from '@/components/PrimaryButton';
+import {DebugLogPanel} from '@/components/DebugLogPanel';
+import {activeTheme} from '@/application/theme';
 import {persistAuthSession} from '@/features/auth/authSlice';
 import {useLoginMutation} from '@/services/api/nexAttendApi';
+import {phoneLogger} from '@/services/debug/phoneLogger';
 import {useAppDispatch} from '@/store/hooks';
 
-export function LoginScreen(): React.JSX.Element {
+interface Props {
+  onSignupPress: () => void;
+}
+
+const getApiErrorMessage = (error: unknown, fallback: string): string => {
+  const maybeError = error as {
+    data?: {message?: string};
+    error?: string;
+  };
+
+  return maybeError.data?.message ?? maybeError.error ?? fallback;
+};
+
+export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
   const dispatch = useAppDispatch();
   const [login, {isLoading}] = useLoginMutation();
   const [email, setEmail] = useState('');
@@ -21,11 +39,15 @@ export function LoginScreen(): React.JSX.Element {
 
   const onSubmit = async (): Promise<void> => {
     setError(undefined);
+    phoneLogger.info('Login pressed', {email: email.trim()});
     try {
       const session = await login({email: email.trim(), password}).unwrap();
+      phoneLogger.info('Login success', {studentId: session.student.id});
       await dispatch(persistAuthSession(session)).unwrap();
-    } catch {
-      setError('Unable to sign in. Check your credentials and network.');
+    } catch (err) {
+      phoneLogger.error('Login failed', err);
+      console.warn('[Login] failed', err);
+      setError(getApiErrorMessage(err, 'Unable to sign in. Check your credentials and network.'));
     }
   };
 
@@ -34,7 +56,7 @@ export function LoginScreen(): React.JSX.Element {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.screen}>
       <View style={styles.panel}>
-        <Text style={styles.title}>NexAttend</Text>
+        <NexAttendLogo />
         <Text style={styles.subtitle}>Secure student presence client</Text>
 
         <TextInput
@@ -63,6 +85,13 @@ export function LoginScreen(): React.JSX.Element {
           loading={isLoading}
           onPress={onSubmit}
         />
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSignupPress}
+          style={({pressed}) => [styles.signupButton, pressed && styles.pressed]}>
+          <Text style={styles.signupText}>New student? Create your account</Text>
+        </Pressable>
+        <DebugLogPanel />
       </View>
     </KeyboardAvoidingView>
   );
@@ -72,34 +101,53 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     justifyContent: 'center',
-    backgroundColor: '#f7f7f4',
-    padding: 20,
+    backgroundColor: activeTheme.background,
+    paddingHorizontal: 20,
+    paddingTop: 46,
+    paddingBottom: 46,
   },
   panel: {
     gap: 14,
-  },
-  title: {
-    color: '#0f172a',
-    fontSize: 34,
-    fontWeight: '800',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: activeTheme.border,
+    backgroundColor: activeTheme.panel,
+    padding: 20,
   },
   subtitle: {
     marginBottom: 18,
-    color: '#475569',
+    color: activeTheme.mutedText,
     fontSize: 16,
   },
   input: {
     minHeight: 50,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
-    color: '#0f172a',
+    borderColor: activeTheme.border,
+    backgroundColor: activeTheme.input,
+    color: activeTheme.text,
     paddingHorizontal: 14,
     fontSize: 16,
   },
   error: {
-    color: '#b91c1c',
+    color: activeTheme.danger,
     fontSize: 14,
+  },
+  signupButton: {
+    minHeight: 48,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: activeTheme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: activeTheme.primarySoft,
+  },
+  signupText: {
+    color: activeTheme.text,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  pressed: {
+    opacity: 0.82,
   },
 });

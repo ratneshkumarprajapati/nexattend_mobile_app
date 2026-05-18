@@ -8,10 +8,20 @@ import {appConfig} from '@/application/config';
 import type {RootState} from '@/store/store';
 import {secureStorage} from '@/services/auth/secureStorage';
 import {setCredentials, signedOut} from '@/features/auth/authSlice';
+import {phoneLogger} from '@/services/debug/phoneLogger';
 import {AuthTokens} from '@/types/api';
+
+const describeArgs = (args: string | FetchArgs): string => {
+  if (typeof args === 'string') {
+    return args;
+  }
+
+  return `${args.method ?? 'GET'} ${args.url}`;
+};
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: appConfig.apiBaseUrl,
+  timeout: 12000,
   prepareHeaders: (headers, {getState}) => {
     const token = (getState() as RootState).auth.session?.tokens.accessToken;
     if (token) {
@@ -51,7 +61,25 @@ export const baseQueryWithReauth: BaseQueryFn<
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
+  phoneLogger.info(`Request ${describeArgs(args)}`);
   let result = await rawBaseQuery(args, api, extraOptions);
+
+  if (result.error) {
+    phoneLogger.error(`Failed ${describeArgs(args)}`, {
+      baseUrl: appConfig.apiBaseUrl,
+      status: result.error.status,
+      data: result.error.data,
+      error: 'error' in result.error ? result.error.error : undefined,
+    });
+    console.warn('[NexAttend API]', describeArgs(args), {
+      baseUrl: appConfig.apiBaseUrl,
+      status: result.error.status,
+      data: result.error.data,
+      error: 'error' in result.error ? result.error.error : undefined,
+    });
+  } else {
+    phoneLogger.info(`Success ${describeArgs(args)}`);
+  }
 
   if (result.error?.status === 401) {
     const session = (api.getState() as RootState).auth.session;
