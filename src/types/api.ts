@@ -53,9 +53,17 @@ export interface RegisteredDevice {
 
 export interface WifiSnapshot {
   ssid: string | null;
+  ssidIssue?: 'location-services-off' | 'native-module-unavailable' | 'permission-missing' | 'unknown' | null;
   bssid?: string | null;
   ipAddress?: string | null;
+  subnet?: string | null;
+  strength?: number | null;
+  frequency?: number | null;
+  linkSpeed?: number | null;
+  rxLinkSpeed?: number | null;
+  txLinkSpeed?: number | null;
   networkType?: string | null;
+  ssidSource?: 'netinfo' | 'wifi-reborn' | null;
   isConnected: boolean;
   isInternetReachable?: boolean | null;
 }

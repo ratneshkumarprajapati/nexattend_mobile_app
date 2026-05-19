@@ -1,6 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {activeTheme} from '@/application/theme';
+import {ThemeColors, useTheme} from '@/application/theme';
 
 interface Props {
   label: string;
@@ -9,6 +9,9 @@ interface Props {
 }
 
 export function StatusRow({label, value, tone = 'neutral'}: Props): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
+
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
@@ -17,7 +20,7 @@ export function StatusRow({label, value, tone = 'neutral'}: Props): React.JSX.El
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   row: {
     minHeight: 42,
     flexDirection: 'row',
@@ -45,6 +48,6 @@ const styles = StyleSheet.create({
     color: activeTheme.success,
   },
   warning: {
-    color: '#fbbf24',
+    color: activeTheme.warning,
   },
 });

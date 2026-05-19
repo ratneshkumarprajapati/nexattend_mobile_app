@@ -3,8 +3,42 @@
     "name": "NexAttend",
     "slug": "nexattend",
     "scheme": "nexattend",
+    "icon": "./assets/nexattend-logo-primary.png",
+    "splash": {
+      "image": "./assets/nexattend-logo-primary.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#050914"
+    },
+    "plugins": [
+      "react-native-wifi-reborn"
+    ],
     "android": {
-      "package": "com.anonymous.nexattend"
+      "package": "com.anonymous.nexattend",
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "ACCESS_NETWORK_STATE",
+        "ACCESS_WIFI_STATE",
+        "CHANGE_WIFI_STATE",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "NEARBY_WIFI_DEVICES",
+        "FOREGROUND_SERVICE",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/nexattend-logo-primary.png",
+        "backgroundColor": "#4826f5"
+      }
+    },
+    "ios": {
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "NexAttend uses your current WiFi name to verify campus attendance.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "NexAttend uses your current WiFi name to verify campus attendance while monitoring is active."
+      },
+      "entitlements": {
+        "com.apple.developer.networking.wifi-info": true
+      }
     }
   }
 }

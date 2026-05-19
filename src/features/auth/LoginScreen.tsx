@@ -11,7 +11,8 @@ import {
 import {NexAttendLogo} from '@/components/NexAttendLogo';
 import {PrimaryButton} from '@/components/PrimaryButton';
 import {DebugLogPanel} from '@/components/DebugLogPanel';
-import {activeTheme} from '@/application/theme';
+import {ServerSettingsModal} from '@/components/ServerSettingsModal';
+import {ThemeColors, useTheme} from '@/application/theme';
 import {persistAuthSession} from '@/features/auth/authSlice';
 import {useLoginMutation} from '@/services/api/nexAttendApi';
 import {phoneLogger} from '@/services/debug/phoneLogger';
@@ -31,11 +32,14 @@ const getApiErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
   const dispatch = useAppDispatch();
   const [login, {isLoading}] = useLoginMutation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const onSubmit = async (): Promise<void> => {
     setError(undefined);
@@ -55,8 +59,21 @@ export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.screen}>
+      <ServerSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
       <View style={styles.panel}>
-        <NexAttendLogo />
+        <View style={styles.topRow}>
+          <NexAttendLogo />
+          <Pressable
+            accessibilityLabel="Open server settings"
+            accessibilityRole="button"
+            onPress={() => setSettingsOpen(true)}
+            style={({pressed}) => [styles.settingsButton, pressed && styles.pressed]}>
+            <Text style={styles.settingsIcon}>S</Text>
+          </Pressable>
+        </View>
         <Text style={styles.subtitle}>Secure student presence client</Text>
 
         <TextInput
@@ -65,7 +82,7 @@ export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
           keyboardType="email-address"
           onChangeText={setEmail}
           placeholder="Email"
-          placeholderTextColor="#64748b"
+          placeholderTextColor={colors.mutedText}
           style={styles.input}
           value={email}
         />
@@ -73,7 +90,7 @@ export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
           autoCapitalize="none"
           onChangeText={setPassword}
           placeholder="Password"
-          placeholderTextColor="#64748b"
+          placeholderTextColor={colors.mutedText}
           secureTextEntry
           style={styles.input}
           value={password}
@@ -97,7 +114,7 @@ export function LoginScreen({onSignupPress}: Props): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     justifyContent: 'center',
@@ -118,6 +135,25 @@ const styles = StyleSheet.create({
     marginBottom: 18,
     color: activeTheme.mutedText,
     fontSize: 16,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  settingsButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: activeTheme.panelMuted,
+  },
+  settingsIcon: {
+    color: activeTheme.text,
+    fontSize: 14,
+    fontWeight: '900',
   },
   input: {
     minHeight: 50,

@@ -45,22 +45,17 @@ const getBatteryLevel = async (): Promise<number | undefined> => {
 };
 
 const canSendMobilePresence = (snapshot: WifiSnapshot): boolean => {
-  const campusConnected = wifiService.isCampusWifi(snapshot);
-  const wifiConnectedWithoutSsid =
-    appConfig.allowUnknownSsidWifiPresence &&
-    snapshot.isConnected &&
-    snapshot.networkType === 'wifi' &&
-    !snapshot.ssid;
+  const canSendEvents = wifiService.isCampusWifi(snapshot);
 
-  if (wifiConnectedWithoutSsid) {
-    phoneLogger.warn('SSID unavailable; using connected WiFi as mobile presence signal', {
+  if (!canSendEvents && snapshot.isConnected && snapshot.networkType === 'wifi' && !snapshot.ssid) {
+    phoneLogger.warn('SSID unavailable; mobile presence requires an allowed WiFi name', {
       ipAddress: snapshot.ipAddress,
       networkType: snapshot.networkType,
-      campusWifiSsid: appConfig.campusWifiSsid,
+      campusWifiSsids: appConfig.campusWifiSsids,
     });
   }
 
-  return campusConnected || wifiConnectedWithoutSsid;
+  return canSendEvents;
 };
 
 const buildMobileDeviceEventPayload = async (
@@ -127,7 +122,10 @@ export const presenceEngine = {
     const cache = (await readCache()) ?? {status: 'disconnected'};
     phoneLogger.info('Presence evaluation', {
       ssid: wifi.ssid,
+      ssidSource: wifi.ssidSource,
       ipAddress: wifi.ipAddress,
+      strength: wifi.strength,
+      frequency: wifi.frequency,
       networkType: wifi.networkType,
       isConnected: wifi.isConnected,
       campusConnected: wifiService.isCampusWifi(wifi),
@@ -228,6 +226,40 @@ export const presenceEngine = {
       });
     } catch (error) {
       phoneLogger.error('Disconnected event send failed', error);
+      store.dispatch(presenceFailed(String(error)));
+    }
+  },
+
+  async sendDisconnectNow(snapshot?: WifiSnapshot): Promise<void> {
+    const wifi = snapshot ?? (await wifiService.getSnapshot());
+    store.dispatch(wifiObserved(wifi));
+
+    const payload = await buildMobileDeviceEventPayload('disconnected', wifi);
+    if (!payload) {
+      return;
+    }
+
+    try {
+      phoneLogger.info('Sending forced disconnected event to mobile adapter', {
+        url: appConfig.mobileDeviceEventsUrl,
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
+      await store.dispatch(nexAttendApi.endpoints.mobileDeviceEvent.initiate(payload)).unwrap();
+      phoneLogger.info('Forced disconnected event sent successfully', {
+        emailId: payload.emailId,
+        phoneNo: payload.phoneNo,
+        occurredAt: payload.occurredAt,
+      });
+      const at = Date.now();
+      store.dispatch(presenceDisconnected({at, nonce: payload.occurredAt}));
+      await writeCache({
+        status: 'disconnected',
+        lastDisconnectAt: at,
+      });
+    } catch (error) {
+      phoneLogger.error('Forced disconnected event send failed', error);
       store.dispatch(presenceFailed(String(error)));
     }
   },

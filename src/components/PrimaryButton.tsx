@@ -4,16 +4,17 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  StyleProp,
   ViewStyle,
 } from 'react-native';
-import {activeTheme} from '@/application/theme';
+import {ThemeColors, useTheme} from '@/application/theme';
 
 interface Props {
   label: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function PrimaryButton({
@@ -23,6 +24,9 @@ export function PrimaryButton({
   disabled = false,
   style,
 }: Props): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -34,12 +38,12 @@ export function PrimaryButton({
         (disabled || loading) && styles.disabled,
         style,
       ]}>
-      {loading ? <ActivityIndicator color={activeTheme.text} /> : <Text style={styles.label}>{label}</Text>}
+      {loading ? <ActivityIndicator color={colors.text} /> : <Text style={styles.label}>{label}</Text>}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   button: {
     minHeight: 48,
     borderRadius: 8,
@@ -52,10 +56,10 @@ const styles = StyleSheet.create({
     opacity: 0.86,
   },
   disabled: {
-    backgroundColor: '#334155',
+    backgroundColor: activeTheme.disabled,
   },
   label: {
-    color: activeTheme.text,
+    color: activeTheme.onPrimary,
     fontSize: 16,
     fontWeight: '700',
   },

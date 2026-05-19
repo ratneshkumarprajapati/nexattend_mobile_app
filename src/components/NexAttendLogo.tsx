@@ -1,53 +1,63 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
-import {activeTheme} from '@/application/theme';
+import {Image, StyleSheet, Text, View} from 'react-native';
+import {ThemeColors, useTheme} from '@/application/theme';
 
+const nexAttendIcon = require('../../assets/nexattend-logo-primary.png');
 interface Props {
   compact?: boolean;
 }
 
 export function NexAttendLogo({compact = false}: Props): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
+
   return (
     <View style={styles.row}>
       <View style={[styles.mark, compact && styles.compactMark]}>
-        <Text style={[styles.markText, compact && styles.compactMarkText]}>NA</Text>
+        <Image
+          accessibilityIgnoresInvertColors
+          resizeMode="cover"
+          source={nexAttendIcon}
+          style={[styles.icon, compact && styles.compactIcon]}
+        />
       </View>
       <View>
         <Text style={[styles.name, compact && styles.compactName]}>NexAttend</Text>
-        {!compact ? <Text style={styles.caption}>Presence intelligence</Text> : null}
+        {!compact ? <Text style={styles.caption}>Attendance System</Text> : null}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   mark: {
-    width: 58,
-    height: 58,
-    borderRadius: 14,
+    width: 60,
+    height: 60,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: activeTheme.primary,
-    backgroundColor: activeTheme.primarySoft,
+    borderColor: 'rgba(96, 165, 250, 0.5)',
+    backgroundColor: activeTheme.primary,
+    overflow: 'hidden',
   },
   compactMark: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
+    width: 46,
+    height: 46,
+    borderRadius: 12,
   },
-  markText: {
-    color: activeTheme.text,
-    fontSize: 20,
-    fontWeight: '900',
+  icon: {
+    width: 60,
+    height: 60,
   },
-  compactMarkText: {
-    fontSize: 15,
+  compactIcon: {
+    width: 46,
+    height: 46,
   },
   name: {
     color: activeTheme.text,

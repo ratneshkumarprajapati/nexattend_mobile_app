@@ -2,6 +2,7 @@ import {
   BaseQueryFn,
   FetchArgs,
   FetchBaseQueryError,
+  FetchBaseQueryArgs,
   fetchBaseQuery,
 } from '@reduxjs/toolkit/query/react';
 import {appConfig} from '@/application/config';
@@ -11,6 +12,19 @@ import {setCredentials, signedOut} from '@/features/auth/authSlice';
 import {phoneLogger} from '@/services/debug/phoneLogger';
 import {AuthTokens} from '@/types/api';
 
+const prepareNexAttendHeaders: NonNullable<FetchBaseQueryArgs['prepareHeaders']> = (
+  headers,
+  {getState},
+) => {
+  const token = (getState() as RootState).auth.session?.tokens.accessToken;
+  if (token) {
+    headers.set('authorization', `Bearer ${token}`);
+  }
+  headers.set('content-type', 'application/json');
+  headers.set('x-client', 'nexattend-mobile');
+  return headers;
+};
+
 const describeArgs = (args: string | FetchArgs): string => {
   if (typeof args === 'string') {
     return args;
@@ -18,20 +32,6 @@ const describeArgs = (args: string | FetchArgs): string => {
 
   return `${args.method ?? 'GET'} ${args.url}`;
 };
-
-const rawBaseQuery = fetchBaseQuery({
-  baseUrl: appConfig.apiBaseUrl,
-  timeout: 12000,
-  prepareHeaders: (headers, {getState}) => {
-    const token = (getState() as RootState).auth.session?.tokens.accessToken;
-    if (token) {
-      headers.set('authorization', `Bearer ${token}`);
-    }
-    headers.set('content-type', 'application/json');
-    headers.set('x-client', 'nexattend-mobile');
-    return headers;
-  },
-});
 
 let refreshPromise: Promise<AuthTokens | null> | null = null;
 
@@ -62,7 +62,12 @@ export const baseQueryWithReauth: BaseQueryFn<
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
   phoneLogger.info(`Request ${describeArgs(args)}`);
-  let result = await rawBaseQuery(args, api, extraOptions);
+  const scopedBaseQuery = fetchBaseQuery({
+    baseUrl: appConfig.apiBaseUrl,
+    timeout: 12000,
+    prepareHeaders: prepareNexAttendHeaders,
+  });
+  let result = await scopedBaseQuery(args, api, extraOptions);
 
   if (result.error) {
     phoneLogger.error(`Failed ${describeArgs(args)}`, {
@@ -99,7 +104,7 @@ export const baseQueryWithReauth: BaseQueryFn<
     const updated = await secureStorage.updateTokens(tokens);
     if (updated) {
       api.dispatch(setCredentials(updated));
-      result = await rawBaseQuery(args, api, extraOptions);
+      result = await scopedBaseQuery(args, api, extraOptions);
     }
   }
 

@@ -1,10 +1,12 @@
 import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {activeTheme} from '@/application/theme';
+import {ThemeColors, useTheme} from '@/application/theme';
 import {appConfig} from '@/application/config';
 import {phoneLogger, PhoneLogEntry} from '@/services/debug/phoneLogger';
 
 export function DebugLogPanel(): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
   const [open, setOpen] = useState(false);
   const [logs, setLogs] = useState<PhoneLogEntry[]>(phoneLogger.getSnapshot());
 
@@ -51,7 +53,7 @@ export function DebugLogPanel(): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   container: {
     borderRadius: 8,
     borderWidth: 1,
@@ -119,7 +121,7 @@ const styles = StyleSheet.create({
     color: activeTheme.text,
   },
   warn: {
-    color: '#fbbf24',
+    color: activeTheme.warning,
   },
   error: {
     color: activeTheme.danger,

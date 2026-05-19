@@ -9,10 +9,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {activeTheme} from '@/application/theme';
+import {ThemeColors, useTheme} from '@/application/theme';
 import {DebugLogPanel} from '@/components/DebugLogPanel';
 import {NexAttendLogo} from '@/components/NexAttendLogo';
 import {PrimaryButton} from '@/components/PrimaryButton';
+import {ServerSettingsModal} from '@/components/ServerSettingsModal';
 import {persistAuthSession} from '@/features/auth/authSlice';
 import {useRegisterDeviceMutation, useRegisterMutation} from '@/services/api/nexAttendApi';
 import {deviceIdentityService} from '@/services/device/deviceIdentity';
@@ -48,6 +49,8 @@ const getApiErrorMessage = (error: unknown, fallback: string): string => {
 };
 
 export function SignupScreen({onLoginPress}: Props): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
   const dispatch = useAppDispatch();
   const [register, registerState] = useRegisterMutation();
   const [registerDevice, deviceState] = useRegisterDeviceMutation();
@@ -57,6 +60,7 @@ export function SignupScreen({onLoginPress}: Props): React.JSX.Element {
   const [deviceForm, setDeviceForm] = useState(initialDeviceForm);
   const [error, setError] = useState<string | undefined>();
   const [fetchingDevice, setFetchingDevice] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const isLoading = registerState.isLoading || deviceState.isLoading || fetchingDevice;
 
@@ -185,11 +189,28 @@ export function SignupScreen({onLoginPress}: Props): React.JSX.Element {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 18 : 0}
       style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ServerSettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled">
         <View style={styles.panel}>
-          <NexAttendLogo compact />
+          <View style={styles.topRow}>
+            <NexAttendLogo compact />
+            <Pressable
+              accessibilityLabel="Open server settings"
+              accessibilityRole="button"
+              onPress={() => setSettingsOpen(true)}
+              style={({pressed}) => [styles.settingsButton, pressed && styles.pressed]}>
+              <Text style={styles.settingsIcon}>S</Text>
+            </Pressable>
+          </View>
           <View>
             <Text style={styles.title}>
               {step === 'user' ? 'Student signup' : 'Register device'}
@@ -203,45 +224,57 @@ export function SignupScreen({onLoginPress}: Props): React.JSX.Element {
 
           {step === 'user' ? (
             <>
-              <View style={styles.grid}>
+              <View style={styles.nameGrid}>
                 <Field
                   label="First name"
+                  returnKeyType="next"
                   value={userForm.firstName}
                   onChangeText={value => updateUser('firstName', value)}
                 />
                 <Field
                   label="Last name"
+                  returnKeyType="next"
                   value={userForm.lastName}
                   onChangeText={value => updateUser('lastName', value)}
                 />
               </View>
               <Field
                 autoCapitalize="none"
+                autoComplete="email"
                 keyboardType="email-address"
                 label="Email"
+                returnKeyType="next"
+                textContentType="emailAddress"
                 value={userForm.email}
                 onChangeText={value => updateUser('email', value)}
               />
               <Field
+                autoComplete="tel"
                 keyboardType="phone-pad"
                 label="Phone"
+                returnKeyType="next"
+                textContentType="telephoneNumber"
                 value={userForm.phoneNo}
                 onChangeText={value => updateUser('phoneNo', value)}
               />
-              <View style={styles.grid}>
-                <Field
-                  label="Password"
-                  secureTextEntry
-                  value={userForm.password}
-                  onChangeText={value => updateUser('password', value)}
-                />
-                <Field
-                  label="Confirm"
-                  secureTextEntry
-                  value={userForm.confirmPassword}
-                  onChangeText={value => updateUser('confirmPassword', value)}
-                />
-              </View>
+              <Field
+                autoComplete="new-password"
+                label="Password"
+                returnKeyType="next"
+                secureTextEntry
+                textContentType="newPassword"
+                value={userForm.password}
+                onChangeText={value => updateUser('password', value)}
+              />
+              <Field
+                autoComplete="new-password"
+                label="Confirm password"
+                returnKeyType="done"
+                secureTextEntry
+                textContentType="newPassword"
+                value={userForm.confirmPassword}
+                onChangeText={value => updateUser('confirmPassword', value)}
+              />
             </>
           ) : (
             <>
@@ -316,11 +349,14 @@ interface FieldProps extends React.ComponentProps<typeof TextInput> {
 }
 
 function Field({label, style, placeholderTextColor, ...props}: FieldProps): React.JSX.Element {
+  const {colors} = useTheme();
+  const styles = createStyles(colors);
+
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        placeholderTextColor={placeholderTextColor ?? activeTheme.mutedText}
+        placeholderTextColor={placeholderTextColor ?? colors.mutedText}
         style={[styles.input, style]}
         {...props}
       />
@@ -328,17 +364,17 @@ function Field({label, style, placeholderTextColor, ...props}: FieldProps): Reac
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: activeTheme.background,
   },
   content: {
     flexGrow: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     paddingHorizontal: 20,
-    paddingTop: 46,
-    paddingBottom: 46,
+    paddingTop: 28,
+    paddingBottom: 120,
   },
   panel: {
     gap: 14,
@@ -347,6 +383,25 @@ const styles = StyleSheet.create({
     borderColor: activeTheme.border,
     backgroundColor: activeTheme.panel,
     padding: 18,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  settingsButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: activeTheme.panelMuted,
+  },
+  settingsIcon: {
+    color: activeTheme.text,
+    fontSize: 14,
+    fontWeight: '900',
   },
   title: {
     marginTop: 4,
@@ -359,7 +414,7 @@ const styles = StyleSheet.create({
     color: activeTheme.mutedText,
     fontSize: 14,
   },
-  grid: {
+  nameGrid: {
     flexDirection: 'row',
     gap: 10,
   },

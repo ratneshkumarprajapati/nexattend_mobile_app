@@ -1,8 +1,8 @@
 import BackgroundActions from 'react-native-background-actions';
 import BackgroundFetch from 'react-native-background-fetch';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {appConfig} from '@/application/config';
 import {phoneLogger} from '@/services/debug/phoneLogger';
+import {presenceWakeLock} from '@/services/background/presenceWakeLock';
 import {presenceEngine} from '@/services/presence/presenceEngine';
 import {wifiService} from '@/services/wifi/wifiService';
 
@@ -11,6 +11,8 @@ const PRESENCE_SERVICE_STOPPED_KEY = 'nexattend.presence.service.stopped';
 let unsubscribeWifi: (() => void) | undefined;
 let bootstrapped = false;
 
+const foregroundScanIntervalMs = 60 * 1000;
+
 const sleep = (ms: number): Promise<void> =>
   new Promise(resolve => {
     setTimeout(resolve, ms);
@@ -18,14 +20,22 @@ const sleep = (ms: number): Promise<void> =>
 
 const backgroundLoop = async (): Promise<void> => {
   phoneLogger.info('Foreground webhook event service loop started');
+  await presenceWakeLock.acquire().catch(error => {
+    phoneLogger.warn('Presence wake lock acquire failed', error);
+  });
+
   while (BackgroundActions.isRunning()) {
     try {
       await presenceEngine.evaluate();
     } catch (error) {
       phoneLogger.error('Foreground webhook event service loop failed', error);
     }
-    await sleep(appConfig.wifiScanIntervalMs);
+    await sleep(foregroundScanIntervalMs);
   }
+
+  await presenceWakeLock.release().catch(error => {
+    phoneLogger.warn('Presence wake lock release failed', error);
+  });
   phoneLogger.info('Foreground webhook event service loop stopped');
 };
 
@@ -105,6 +115,10 @@ export const bootstrapBackgroundPresence = (): void => {
 export const startForegroundPresenceService = async (): Promise<void> => {
   await setStoppedByUser(false);
   ensureWifiSubscription();
+  await presenceWakeLock.acquire().catch(error => {
+    phoneLogger.warn('Presence wake lock acquire failed', error);
+  });
+
   await BackgroundFetch.start().catch(error => {
     phoneLogger.warn('Background fetch start failed', error);
   });
@@ -132,6 +146,7 @@ export const startForegroundPresenceService = async (): Promise<void> => {
 
 export const stopForegroundPresenceService = async (): Promise<void> => {
   phoneLogger.info('Stopping foreground webhook event service by user request');
+  await presenceEngine.sendDisconnectNow();
   await setStoppedByUser(true);
 
   if (unsubscribeWifi) {
@@ -146,4 +161,8 @@ export const stopForegroundPresenceService = async (): Promise<void> => {
   if (BackgroundActions.isRunning()) {
     await BackgroundActions.stop();
   }
+
+  await presenceWakeLock.release().catch(error => {
+    phoneLogger.warn('Presence wake lock release failed', error);
+  });
 };

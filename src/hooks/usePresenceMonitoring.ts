@@ -8,6 +8,7 @@ import {presenceEngine} from '@/services/presence/presenceEngine';
 
 export const usePresenceMonitoring = () => {
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
 
   const start = useCallback(async () => {
     setStarting(true);
@@ -22,9 +23,19 @@ export const usePresenceMonitoring = () => {
     }
   }, []);
 
+  const stop = useCallback(async () => {
+    setStopping(true);
+    try {
+      await stopForegroundPresenceService();
+    } finally {
+      setStopping(false);
+    }
+  }, []);
+
   return {
     starting,
+    stopping,
     start,
-    stop: stopForegroundPresenceService,
+    stop,
   };
 };
