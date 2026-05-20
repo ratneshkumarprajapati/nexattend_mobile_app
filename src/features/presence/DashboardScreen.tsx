@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
   Easing,
@@ -22,6 +22,7 @@ import {StatusRow} from '@/components/StatusRow';
 import {signOut} from '@/features/auth/authSlice';
 import {usePresenceMonitoring} from '@/hooks/usePresenceMonitoring';
 import {presenceEngine} from '@/services/presence/presenceEngine';
+import {wifiService} from '@/services/wifi/wifiService';
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
 
 export function DashboardScreen(): React.JSX.Element {
@@ -37,7 +38,10 @@ export function DashboardScreen(): React.JSX.Element {
   const [profileOpen, setProfileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [introAnim] = useState(() => new Animated.Value(0));
+  const lastAutoCheckInKey = useRef<string | null>(null);
   const {start, starting, stopping, stop} = usePresenceMonitoring();
+  const checkedIn = presence.status === 'connected';
+  const attendanceLoading = checkedIn ? stopping : starting;
 
   useEffect(() => {
     Animated.timing(introAnim, {
@@ -50,6 +54,24 @@ export function DashboardScreen(): React.JSX.Element {
       console.warn('[Presence] auto-start failed', error);
     });
   }, [introAnim, start]);
+
+  useEffect(() => {
+    const lastWifi = presence.lastWifi;
+    if (!lastWifi || !wifiService.isCampusWifi(lastWifi)) {
+      lastAutoCheckInKey.current = null;
+      return;
+    }
+
+    const autoCheckInKey = `${lastWifi.ssid ?? 'unknown'}:${lastWifi.ipAddress ?? 'no-ip'}`;
+    if (checkedIn || lastAutoCheckInKey.current === autoCheckInKey) {
+      return;
+    }
+
+    lastAutoCheckInKey.current = autoCheckInKey;
+    presenceEngine.evaluate(lastWifi).catch(error => {
+      console.warn('[Presence] auto check-in failed', error);
+    });
+  }, [checkedIn, presence.lastWifi]);
 
   const refresh = async (): Promise<void> => {
     setRefreshing(true);
@@ -76,6 +98,15 @@ export function DashboardScreen(): React.JSX.Element {
     }
   };
 
+  const toggleAttendance = async (): Promise<void> => {
+    if (checkedIn) {
+      await stop();
+      return;
+    }
+
+    await start();
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <AppMenu
@@ -91,6 +122,13 @@ export function DashboardScreen(): React.JSX.Element {
           setMenuOpen(false);
           setSettingsOpen(true);
         }}
+        onLogout={() => {
+          setMenuOpen(false);
+          logout().catch(error => {
+            console.warn('[Auth] logout failed', error);
+          });
+        }}
+        loggingOut={loggingOut}
       />
       <ServerSettingsModal
         visible={settingsOpen}
@@ -213,25 +251,11 @@ export function DashboardScreen(): React.JSX.Element {
                 style={styles.locationButton}
               />
             ) : null}
-            <View style={styles.actionRow}>
-              <PrimaryButton
-                label="Start"
-                loading={starting}
-                onPress={start}
-                style={styles.actionButton}
-              />
-              <PrimaryButton
-                label="Stop"
-                loading={stopping}
-                onPress={stop}
-                style={[styles.actionButton, styles.secondaryButton]}
-              />
-            </View>
             <PrimaryButton
-              label="Logout"
-              loading={loggingOut}
-              onPress={logout}
-              style={styles.logoutButton}
+              label={checkedIn ? 'Check Out' : 'Check In'}
+              loading={attendanceLoading}
+              onPress={toggleAttendance}
+              style={checkedIn ? styles.checkoutButton : undefined}
             />
           </View>
         </Animated.View>
@@ -343,21 +367,11 @@ const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
   actions: {
     gap: 12,
   },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  actionButton: {
-    flex: 1,
-  },
-  secondaryButton: {
+  checkoutButton: {
     backgroundColor: activeTheme.success,
   },
   locationButton: {
     backgroundColor: activeTheme.warning,
-  },
-  logoutButton: {
-    backgroundColor: activeTheme.panelMuted,
   },
   error: {
     color: activeTheme.danger,

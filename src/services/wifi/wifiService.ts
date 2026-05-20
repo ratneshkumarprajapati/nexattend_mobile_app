@@ -61,6 +61,8 @@ const wifiDetails = (details: unknown) => {
   };
 };
 
+const emptySsidLookup: SsidLookup = {ssid: null, issue: null};
+
 export const wifiService = {
   async getCurrentSsid(): Promise<SsidLookup> {
     if (NativeModules.WifiManager && WifiManager?.getCurrentWifiSSID) {
@@ -116,7 +118,9 @@ export const wifiService = {
     const permissionStatus = await presencePermissions.getWifiPermissionStatus();
     const netInfo = await NetInfo.fetch();
     const details = wifiDetails(netInfo.details);
-    const wifiManagerLookup = details.ssid ? {ssid: null, issue: null} : await this.getCurrentSsid();
+    const shouldLookupSsid = netInfo.type === 'wifi' && Boolean(netInfo.isConnected);
+    const wifiManagerLookup =
+      details.ssid || !shouldLookupSsid ? emptySsidLookup : await this.getCurrentSsid();
     const ssid = details.ssid ?? wifiManagerLookup.ssid;
     const ssidIssue = ssid
       ? null
@@ -172,7 +176,9 @@ export const wifiService = {
   subscribe(listener: (snapshot: WifiSnapshot) => void): () => void {
     return NetInfo.addEventListener(async state => {
       const details = wifiDetails(state.details);
-      const wifiManagerLookup = details.ssid ? {ssid: null, issue: null} : await this.getCurrentSsid();
+      const shouldLookupSsid = state.type === 'wifi' && Boolean(state.isConnected);
+      const wifiManagerLookup =
+        details.ssid || !shouldLookupSsid ? emptySsidLookup : await this.getCurrentSsid();
       const ssid = details.ssid ?? wifiManagerLookup.ssid;
       const ssidSource: SsidSource | null = details.ssid
         ? 'netinfo'

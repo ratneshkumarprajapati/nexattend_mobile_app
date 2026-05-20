@@ -3,6 +3,7 @@
     "name": "NexAttend",
     "slug": "nexattend",
     "scheme": "nexattend",
+    "version": "1.0.1",
     "icon": "./assets/nexattend-logo-primary.png",
     "splash": {
       "image": "./assets/nexattend-logo-primary.png",
@@ -14,6 +15,7 @@
     ],
     "android": {
       "package": "com.anonymous.nexattend",
+      "versionCode": 2,
       "usesCleartextTraffic": true,
       "permissions": [
         "ACCESS_NETWORK_STATE",

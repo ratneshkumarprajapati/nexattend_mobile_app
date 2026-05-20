@@ -1,5 +1,6 @@
 import React from 'react';
-import {Modal, Pressable, StyleSheet, Switch, Text, View} from 'react-native';
+import {MaterialIcons} from '@expo/vector-icons';
+import {ActivityIndicator, Modal, Pressable, StyleSheet, Switch, Text, View} from 'react-native';
 import {ThemeColors, useTheme} from '@/application/theme';
 import {NexAttendLogo} from '@/components/NexAttendLogo';
 
@@ -10,6 +11,8 @@ interface Props {
   onClose: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  onLogout: () => void;
+  loggingOut?: boolean;
 }
 
 export function AppMenu({
@@ -19,6 +22,8 @@ export function AppMenu({
   onClose,
   onOpenProfile,
   onOpenSettings,
+  onLogout,
+  loggingOut = false,
 }: Props): React.JSX.Element {
   const {colors, mode, toggleTheme} = useTheme();
   const styles = createStyles(colors);
@@ -34,11 +39,11 @@ export function AppMenu({
             <Text style={styles.studentName}>{studentName}</Text>
             {studentEmail ? <Text style={styles.studentEmail}>{studentEmail}</Text> : null}
           </View>
-          <MenuButton label="Profile" symbol="P" onPress={onOpenProfile} />
-          <MenuButton label="Settings" symbol="S" onPress={onOpenSettings} />
+          <MenuButton label="Profile" icon="person-outline" onPress={onOpenProfile} />
+          <MenuButton label="Settings" icon="settings" onPress={onOpenSettings} />
           <View style={styles.appearanceRow}>
-            <View style={styles.symbol}>
-              <Text style={styles.symbolText}>A</Text>
+            <View style={styles.iconBox}>
+              <MaterialIcons name="contrast" size={21} color={colors.text} />
             </View>
             <View style={styles.appearanceTextGroup}>
               <Text style={styles.menuText}>Appearance</Text>
@@ -55,6 +60,15 @@ export function AppMenu({
               value={mode === 'dark'}
             />
           </View>
+          <View style={styles.drawerFooter}>
+            <MenuButton
+              label="Logout"
+              icon="logout"
+              loading={loggingOut}
+              onPress={onLogout}
+              tone="danger"
+            />
+          </View>
         </Pressable>
       </Pressable>
     </Modal>
@@ -63,23 +77,37 @@ export function AppMenu({
 
 interface MenuButtonProps {
   label: string;
-  symbol: string;
+  icon: React.ComponentProps<typeof MaterialIcons>['name'];
   onPress: () => void;
+  loading?: boolean;
+  tone?: 'default' | 'danger';
 }
 
-function MenuButton({label, symbol, onPress}: MenuButtonProps): React.JSX.Element {
+function MenuButton({
+  label,
+  icon,
+  onPress,
+  loading = false,
+  tone = 'default',
+}: MenuButtonProps): React.JSX.Element {
   const {colors} = useTheme();
   const styles = createStyles(colors);
+  const iconColor = tone === 'danger' ? colors.danger : colors.text;
 
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={loading}
       onPress={onPress}
-      style={({pressed}) => [styles.menuButton, pressed && styles.pressed]}>
-      <View style={styles.symbol}>
-        <Text style={styles.symbolText}>{symbol}</Text>
+      style={({pressed}) => [styles.menuButton, pressed && styles.pressed, loading && styles.disabled]}>
+      <View style={styles.iconBox}>
+        {loading ? (
+          <ActivityIndicator color={iconColor} size="small" />
+        ) : (
+          <MaterialIcons name={icon} size={21} color={iconColor} />
+        )}
       </View>
-      <Text style={styles.menuText}>{label}</Text>
+      <Text style={[styles.menuText, tone === 'danger' && styles.dangerText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -99,6 +127,11 @@ const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
     paddingTop: 54,
     paddingHorizontal: 16,
     gap: 12,
+  },
+  drawerFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: activeTheme.border,
+    paddingTop: 12,
   },
   brand: {
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -146,7 +179,7 @@ const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  symbol: {
+  iconBox: {
     width: 34,
     height: 34,
     borderRadius: 8,
@@ -154,15 +187,16 @@ const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: activeTheme.primarySoft,
   },
-  symbolText: {
-    color: activeTheme.text,
-    fontSize: 13,
-    fontWeight: '900',
-  },
   menuText: {
     color: activeTheme.text,
     fontSize: 15,
     fontWeight: '800',
+  },
+  dangerText: {
+    color: activeTheme.danger,
+  },
+  disabled: {
+    opacity: 0.58,
   },
   pressed: {
     opacity: 0.75,

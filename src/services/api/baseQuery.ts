@@ -11,6 +11,7 @@ import {secureStorage} from '@/services/auth/secureStorage';
 import {setCredentials, signedOut} from '@/features/auth/authSlice';
 import {phoneLogger} from '@/services/debug/phoneLogger';
 import {AuthTokens} from '@/types/api';
+import {describeError} from '@/utils/errors';
 
 const prepareNexAttendHeaders: NonNullable<FetchBaseQueryArgs['prepareHeaders']> = (
   headers,
@@ -32,6 +33,15 @@ const describeArgs = (args: string | FetchArgs): string => {
 
   return `${args.method ?? 'GET'} ${args.url}`;
 };
+
+const requestUrl = (args: string | FetchArgs): string =>
+  typeof args === 'string' ? args : String(args.url);
+
+const isFetchError = (error: FetchBaseQueryError): boolean =>
+  error.status === 'FETCH_ERROR' || error.status === 'TIMEOUT_ERROR';
+
+const isMobileDeviceEventRequest = (args: string | FetchArgs): boolean =>
+  requestUrl(args).includes('/webhooks/mobile/device-events');
 
 let refreshPromise: Promise<AuthTokens | null> | null = null;
 
@@ -70,18 +80,22 @@ export const baseQueryWithReauth: BaseQueryFn<
   let result = await scopedBaseQuery(args, api, extraOptions);
 
   if (result.error) {
-    phoneLogger.error(`Failed ${describeArgs(args)}`, {
+    const errorMessage = describeError(result.error);
+    const logDetails = {
       baseUrl: appConfig.apiBaseUrl,
+      request: describeArgs(args),
       status: result.error.status,
       data: result.error.data,
-      error: 'error' in result.error ? result.error.error : undefined,
-    });
-    console.warn('[NexAttend API]', describeArgs(args), {
-      baseUrl: appConfig.apiBaseUrl,
-      status: result.error.status,
-      data: result.error.data,
-      error: 'error' in result.error ? result.error.error : undefined,
-    });
+      error: errorMessage,
+    };
+
+    if (isFetchError(result.error) && isMobileDeviceEventRequest(args)) {
+      phoneLogger.warn('Mobile event request deferred by network', logDetails);
+    } else if (isFetchError(result.error)) {
+      phoneLogger.warn(`Network request failed ${describeArgs(args)}`, logDetails);
+    } else {
+      phoneLogger.error(`Failed ${describeArgs(args)}`, logDetails);
+    }
   } else {
     phoneLogger.info(`Success ${describeArgs(args)}`);
   }

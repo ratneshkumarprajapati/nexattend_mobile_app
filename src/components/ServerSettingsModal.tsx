@@ -1,6 +1,8 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +25,42 @@ interface Props {
   onSaved?: () => void;
 }
 
+const parseWifiSsids = (value: string): string[] => {
+  const seen = new Set<string>();
+  const ssids: string[] = [];
+
+  for (const rawSsid of value.split(/[\n,]/)) {
+    const ssid = rawSsid.trim();
+    const key = ssid.toLowerCase();
+    if (!ssid || seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    ssids.push(ssid);
+  }
+
+  return ssids;
+};
+
+const mergeWifiSsids = (currentSsids: string[], nextSsids: string[]): string[] => {
+  const seen = new Set<string>();
+  const mergedSsids: string[] = [];
+
+  for (const ssid of [...currentSsids, ...nextSsids]) {
+    const trimmedSsid = ssid.trim();
+    const key = trimmedSsid.toLowerCase();
+    if (!trimmedSsid || seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    mergedSsids.push(trimmedSsid);
+  }
+
+  return mergedSsids;
+};
+
 export function ServerSettingsModal({
   visible,
   onClose,
@@ -30,14 +68,18 @@ export function ServerSettingsModal({
 }: Props): React.JSX.Element {
   const {colors} = useTheme();
   const insets = useSafeAreaInsets();
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [form, setForm] = useState<ServerSettings>(appConfig.serverSettings);
+  const [wifiDraft, setWifiDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  const draftWifiSsids = useMemo(() => parseWifiSsids(wifiDraft), [wifiDraft]);
+  const canAddWifi = draftWifiSsids.length > 0;
 
   useEffect(() => {
     if (visible) {
       setForm(appConfig.serverSettings);
+      setWifiDraft('');
       setMessage(undefined);
     }
   }, [visible]);
@@ -46,22 +88,35 @@ export function ServerSettingsModal({
     setForm(current => ({...current, [key]: value}));
   };
 
-  const updateWifiSsids = (value: string): void => {
+  const updateWifiSsids = useCallback((value: string): void => {
+    setWifiDraft(value);
+  }, []);
+
+  const addWifiSsids = (): void => {
+    if (!draftWifiSsids.length) {
+      return;
+    }
+
     setForm(current => ({
       ...current,
-      campusWifiSsids: value
-        .split(/[\n,]/)
-        .map(ssid => ssid.trim())
-        .filter(Boolean),
+      campusWifiSsids: mergeWifiSsids(current.campusWifiSsids, draftWifiSsids),
     }));
+    setWifiDraft('');
+  };
+
+  const removeWifiSsid = (ssidToRemove: string): void => {
+    const nextSsids = form.campusWifiSsids.filter(ssid => ssid !== ssidToRemove);
+    setForm(current => ({...current, campusWifiSsids: nextSsids}));
   };
 
   const save = async (): Promise<void> => {
     setSaving(true);
     setMessage(undefined);
     try {
-      const settings = await saveServerSettings(form);
+      const nextWifiSsids = mergeWifiSsids(form.campusWifiSsids, draftWifiSsids);
+      const settings = await saveServerSettings({...form, campusWifiSsids: nextWifiSsids});
       setForm(settings);
+      setWifiDraft('');
       setMessage('Server settings saved.');
       onSaved?.();
     } catch (error) {
@@ -78,6 +133,7 @@ export function ServerSettingsModal({
     try {
       const settings = await resetServerSettings();
       setForm(settings);
+      setWifiDraft('');
       setMessage('Default server settings restored.');
       onSaved?.();
     } catch (error) {
@@ -90,7 +146,10 @@ export function ServerSettingsModal({
 
   return (
     <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
+        style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.header}>
             <View>
@@ -108,6 +167,7 @@ export function ServerSettingsModal({
 
           <ScrollView
             contentContainerStyle={styles.content}
+            keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled">
             <Field
               autoCapitalize="none"
@@ -139,13 +199,40 @@ export function ServerSettingsModal({
             />
             <Field
               autoCapitalize="none"
-              label="Allowed WiFi names"
-              multiline
-              placeholder="Library_WiFi, Lab_WiFi"
-              style={styles.multilineInput}
-              value={form.campusWifiSsids.join('\n')}
+              label="Add WiFi name"
+              helperText="Add one name, or paste several separated by commas."
+              placeholder="Library_WiFi"
+              value={wifiDraft}
               onChangeText={updateWifiSsids}
+              onSubmitEditing={addWifiSsids}
+              returnKeyType="done"
             />
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canAddWifi}
+              onPress={addWifiSsids}
+              style={({pressed}) => [
+                styles.addWifiButton,
+                pressed && styles.pressed,
+                !canAddWifi && styles.disabled,
+              ]}>
+              <Text style={styles.addWifiText}>Add WiFi Name</Text>
+            </Pressable>
+            {form.campusWifiSsids.length ? (
+              <View style={styles.chipRow}>
+                {form.campusWifiSsids.map(ssid => (
+                  <Pressable
+                    key={ssid}
+                    accessibilityLabel={`Remove ${ssid}`}
+                    accessibilityRole="button"
+                    onPress={() => removeWifiSsid(ssid)}
+                    style={({pressed}) => [styles.chip, pressed && styles.pressed]}>
+                    <Text style={styles.chipText}>{ssid}</Text>
+                    <Text style={styles.chipRemove}>X</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             <View style={styles.preview}>
               <Text style={styles.previewLabel}>Main API</Text>
               <Text style={styles.previewText}>{appConfig.apiBaseUrl}</Text>
@@ -177,18 +264,25 @@ export function ServerSettingsModal({
             </View>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 interface FieldProps extends React.ComponentProps<typeof TextInput> {
   label: string;
+  helperText?: string;
 }
 
-function Field({label, style, placeholderTextColor, ...props}: FieldProps): React.JSX.Element {
+function Field({
+  label,
+  helperText,
+  style,
+  placeholderTextColor,
+  ...props
+}: FieldProps): React.JSX.Element {
   const {colors} = useTheme();
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={styles.field}>
@@ -198,6 +292,7 @@ function Field({label, style, placeholderTextColor, ...props}: FieldProps): Reac
         style={[styles.input, style]}
         {...props}
       />
+      {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
     </View>
   );
 }
@@ -275,9 +370,54 @@ const createStyles = (activeTheme: ThemeColors) => StyleSheet.create({
     fontSize: 16,
   },
   multilineInput: {
-    minHeight: 88,
+    minHeight: 104,
     paddingTop: 12,
     textAlignVertical: 'top',
+  },
+  addWifiButton: {
+    minHeight: 44,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: activeTheme.primary,
+  },
+  addWifiText: {
+    color: activeTheme.onPrimary,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  helperText: {
+    color: activeTheme.mutedText,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    minHeight: 36,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: activeTheme.border,
+    backgroundColor: activeTheme.primarySoft,
+    paddingHorizontal: 10,
+  },
+  chipText: {
+    maxWidth: 220,
+    color: activeTheme.text,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  chipRemove: {
+    color: activeTheme.mutedText,
+    fontSize: 12,
+    fontWeight: '900',
   },
   preview: {
     gap: 6,
